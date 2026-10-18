@@ -1,0 +1,12 @@
+// TH08 rounds alpha to 8 bits before comparing (portable Renderer version 8).
+// factor.y selects exact constant alpha (factor.x); varying alpha uses the
+// interpolated value. Do not perturb a constant boundary through interpolation.
+void main(float4 diffuse : TEXCOORD1, uniform float4 factor,
+          out float4 output : COLOR0)
+{
+    float4 color = saturate(diffuse);
+    float alpha = color.a;
+    if (factor.y > 0.5) alpha = saturate(factor.x);
+    if (floor(alpha * 255.0 + 0.5) < 4.0) discard;
+    output = color;
+}

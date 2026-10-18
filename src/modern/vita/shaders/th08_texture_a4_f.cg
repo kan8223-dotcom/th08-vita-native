@@ -1,0 +1,8 @@
+// Texture * interpolated diffuse; real fragment discard also guards depth.
+void main(float2 uv : TEXCOORD0, float4 diffuse : TEXCOORD1,
+          uniform sampler2D tex0, out float4 output : COLOR0)
+{
+    float4 color = saturate(tex2D(tex0, uv) * diffuse);
+    if (floor(color.a * 255.0 + 0.5) < 4.0) discard;
+    output = color;
+}
