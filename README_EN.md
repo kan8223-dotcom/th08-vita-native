@@ -68,6 +68,7 @@ This makes `build/th08-vita-native.vpk`. The compiled shaders (.gxp) and their s
 - `src/modern/vita/GxmRenderer.*` (derived from touhou-modern-vita) and `third_party/touhou_dls_common`: MIT.
   touhou_dls_common contains no Microsoft code; it reads the user's gm.dls.
 - Noto Sans JP: SIL Open Font License 1.1 ([licenses/NotoSansJP/](licenses/NotoSansJP/)). stb_image: public domain.
+- Saekaze (formerly Swiizyu) — native Switch ports ([saekaze/touhou-switch](https://github.com/saekaze/touhou-switch)); the spark that started this series of ports.
 - Statically linked libraries: [THIRD_PARTY.md](THIRD_PARTY.md). Credits: [CREDITS.md](CREDITS.md).
 - Port: kan82, OpenAI Codex, Anthropic Claude.
 
