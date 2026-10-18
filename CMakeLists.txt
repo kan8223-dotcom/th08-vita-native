@@ -70,7 +70,10 @@ target_include_directories(th08 BEFORE PRIVATE
 target_include_directories(th08 PRIVATE "${VITASDK}/arm-vita-eabi/include/SDL2")
 target_compile_definitions(th08 PRIVATE
     TH08_MODERN_PORT TH08_MODERN_LINUX WIN32_LEAN_AND_MEAN SDL_MAIN_HANDLED TH08_HEADLESS=1
-    TH08_VITA_HEADLESS=1 TH08_VITA_NATIVE=1)
+    TH08_VITA_HEADLESS=1 TH08_VITA_NATIVE=1
+    # The PSP r270 product's player scan sidecar: bitsets of the active shots /
+    # damage / cancel regions, walked in the same index order (same results).
+    TH08_PSP_PLAYER_SCAN_SIDECAR=1)
 # -O2, no contraction, no exceptions/RTTI (as the PSP build).  AAPCS short enums
 # would change the reconstructed VC7 struct layouts (C_ASSERT); AAPCS `char` is
 # unsigned, but the decompile relies on signed char (src/inttypes.hpp).
@@ -101,7 +104,7 @@ target_link_libraries(th08 PRIVATE th08_vita_boot th08_vita_midi -Wl,--start-gro
     SDL2_ttf freetype bz2 png z vita2d SDL2
     SceGxm_stub SceDisplay_stub SceCtrl_stub SceAppMgr_stub SceAppUtil_stub SceAudio_stub SceAudioIn_stub
     SceSysmodule_stub SceIofilemgr_stub SceCommonDialog_stub SceTouch_stub SceHid_stub SceMotion_stub ScePower_stub
-    SceProcessmgr_stub SceKernelThreadMgr_stub pthread m -Wl,--end-group)
+    SceProcessmgr_stub SceKernelThreadMgr_stub SceSysmem_stub pthread m -Wl,--end-group)
 target_link_options(th08 PRIVATE -Wl,-Map=th08.map)
 vita_create_self(eboot.bin th08 UNSAFE)
 

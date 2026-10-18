@@ -450,6 +450,9 @@ bool Device::draw(const Vertex *vertices, uint32_t count, vita2d_texture *textur
     return drawStaged(copy, count, texture, state);
 }
 bool Device::drawStaged(const Vertex *copy, uint32_t count, vita2d_texture *texture, const DrawState &state) {
+    return drawIndexedInternal(copy, vita2d_get_linear_indices(), count, texture, state);
+}
+bool Device::drawIndexedInternal(const Vertex *copy, const void *indices, uint32_t count, vita2d_texture *texture, const DrawState &state) {
     auto &d = *impl;
     if (!count) return true;
     const uint64_t drawStartUs = sceKernelGetProcessTimeWide();
@@ -508,7 +511,7 @@ bool Device::drawStaged(const Vertex *copy, uint32_t count, vita2d_texture *text
     if (!d.check(sceGxmSetVertexStream(d.ctx, 0, copy), "vertex stream")) return false;
     d.lastUse[bound] = d.frameSerial; if (d.target) d.lastUse[d.target] = d.frameSerial;
     d.submitted = true; ++d.statistics.draws;
-    return d.check(sceGxmDraw(d.ctx, state.primitive, SCE_GXM_INDEX_FORMAT_U16, vita2d_get_linear_indices(), count), "draw");
+    return d.check(sceGxmDraw(d.ctx, state.primitive, SCE_GXM_INDEX_FORMAT_U16, indices, count), "draw");
 }
 bool Device::clear(bool color, bool depth, const float rgba[4], float z, int x, int y, int w, int h) {
     if (!color && !depth) return true;

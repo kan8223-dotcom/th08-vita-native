@@ -2,6 +2,8 @@
 
 > This port is based on an AI-generated decompilation of TH08 that is not affiliated with or endorsed by Gensokyo Club. Gensokyo Club does not provide support for this project. For the community-maintained decompilation, refer to the official Gensokyo Club repositories.
 
+**お知らせ:** この移植は現在、Gensokyo Club の th08 のスナップショットを元にした [N0zoM1z0/th08](https://github.com/N0zoM1z0/th08) をデコンパイルとして使っています。Gensokyo Club による東方永夜抄の公式デコンパイルが公開されたら、そちらを元にした移植へ切り替えます。
+
 PS Vita で東方永夜抄を遊ぶための非公式の移植です。
 PSP 版（[th08-psp-native](https://github.com/kan8223-dotcom/th08-psp-native)）と同じゲームロジックを、Vita の GPU（GXM）で直接描いています。
 
@@ -66,17 +68,19 @@ gm.dls を置いた後の最初の起動で、永夜抄の曲で使う音色だ�
 
 ## 実機での速さ
 
-PS Vita（CPU 333 MHz / GPU 222 MHz。ゲームが起動時にこのクロックを設定します）での、面ごとの平均 fps です（上限は 60）。
+PS Vita（CPU 333 MHz / GPU 222 MHz。ゲームが起動時にこのクロックを設定します）、Normal での面ごとの平均 fps です（上限は 60）。1〜6A は通しプレイ、Extra は Extra のみを通しで、BGM は MIDI。
 
 | 面 | 平均 fps |
 |---|---|
-| 1 | （計測中） |
-| 2 | （計測中） |
-| 3 | （計測中） |
-| 4B | （計測中） |
-| 5 | （計測中） |
-| 6A | （計測中） |
-| Extra | （計測中） |
+| 1 | 59.9 |
+| 2 | 59.8 |
+| 3 | 59.5 |
+| 4B | 59.6 |
+| 5 | 59.1 |
+| 6A | 59.3 |
+| Extra | 58.7 |
+
+（2026-10-18 測定）
 
 ## ビルド
 

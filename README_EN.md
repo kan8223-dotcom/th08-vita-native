@@ -2,6 +2,8 @@
 
 > This port is based on an AI-generated decompilation of TH08 that is not affiliated with or endorsed by Gensokyo Club. Gensokyo Club does not provide support for this project. For the community-maintained decompilation, refer to the official Gensokyo Club repositories.
 
+**Notice:** This port currently uses [N0zoM1z0/th08](https://github.com/N0zoM1z0/th08), based on a snapshot of Gensokyo Club's th08, as its decompilation. Once Gensokyo Club releases its official TH08 decompilation, the port will switch its base to it.
+
 An unofficial port of Touhou Eiyashou ~ Imperishable Night to the PS Vita.
 It runs the same game logic as the PSP port ([th08-psp-native](https://github.com/kan8223-dotcom/th08-psp-native)) and draws with the Vita GPU (GXM) directly.
 
@@ -37,17 +39,17 @@ D-pad / left stick: move. Cross: shot / OK. Circle: bomb / cancel. Square / L / 
 
 ## Performance
 
-PS Vita at CPU 333 MHz / GPU 222 MHz (set by the game): average fps per stage (60 at most).
+PS Vita at CPU 333 MHz / GPU 222 MHz (set by the game), Normal: average fps per stage (60 at most). Stages 1-6A in one run, Extra on its own, MIDI music (2026-10-18).
 
 | Stage | Average fps |
 |---|---|
-| 1 | (being measured) |
-| 2 | (being measured) |
-| 3 | (being measured) |
-| 4B | (being measured) |
-| 5 | (being measured) |
-| 6A | (being measured) |
-| Extra | (being measured) |
+| 1 | 59.9 |
+| 2 | 59.8 |
+| 3 | 59.5 |
+| 4B | 59.6 |
+| 5 | 59.1 |
+| 6A | 59.3 |
+| Extra | 58.7 |
 
 ## Build
 

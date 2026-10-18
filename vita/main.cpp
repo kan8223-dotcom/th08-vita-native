@@ -56,6 +56,11 @@ int main(int, char **)
     th08_vita_log("MAIN start clocks arm=%d bus=%d gpu=%d xbar=%d", scePowerGetArmClockFrequency(),
                   scePowerGetBusClockFrequency(), scePowerGetGpuClockFrequency(), scePowerGetGpuXbarClockFrequency());
     sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
+    // The game thread on user core 1; the SDL audio thread (MIDI synth) pins
+    // itself to core 2 (linux_compat.cpp AudioCallback), so its TIME_CRITICAL
+    // priority never preempts the game.  Threads created later (stage loader)
+    // keep the default affinity.
+    sceKernelChangeThreadCpuAffinityMask(sceKernelGetThreadId(), SCE_KERNEL_CPU_MASK_USER_1);
 
     th08_vita_startup();
 

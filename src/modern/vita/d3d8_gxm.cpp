@@ -372,6 +372,8 @@ struct Counters
     unsigned long long convertUs, submitUs;
     unsigned long vblankMissed, vblankWorst, lastVcount;
     unsigned long long uploadUs, readUs;
+    // Vertex conversion split: [0] general loop, [1] screen-space sprite loop.
+    unsigned long long convertUsByPath[2], verticesByPath[2];
 };
 
 class LinuxDevice : public IDirect3DDevice8
@@ -843,70 +845,116 @@ class LinuxDevice : public IDirect3DDevice8
         const Fold fold = MakeFold();
         const float *lut = ColorTable();
 
-        Vertex *out = gGxm->reserve(count);
+        // Vertex conversion.  Screen-space sprites (XYZRHW, diffuse, one
+        // texcoord, 28-byte stride, no fog, colour passed through unchanged:
+        // nearly every draw) take a straight-line loop; everything else the
+        // general loop.  Same values either way (device A/B 2026-10-18,
+        // round 3: 202 vs 351 ns per vertex at 333 MHz).
+        const bool spriteCase = transformed && hasDiffuse && hasTexture && !fog && stride == 28 && colorOffset == 16 &&
+                                textureOffset == 20 && fold.rgbMode == 1 && fold.alphaMode == 1;
+        const UINT outCount = count;
+        Vertex *out = gGxm->reserve(outCount);
         if (out == nullptr) return E_FAIL;
         D3DCOLOR firstColor = 0;
         bool uniformColor = true, constantAlpha = true;
-        for (UINT index = 0; index < count; ++index)
+        if (spriteCase)
         {
-            const BYTE *vertex = data + static_cast<size_t>(index) * stride;
-            float position[3];
-            memcpy(position, vertex, sizeof(position));
-            Vertex &v = out[index];
-            if (transformed)
+            const float vx = viewport.X, vy = viewport.Y, minZ = viewport.MinZ;
+            for (UINT index = 0; index < outCount; ++index)
             {
-                // Screen pixels relative to the viewport; the GXM viewport is
-                // the D3D one, so this inverts its mapping exactly.
-                v.position[0] = (position[0] - viewport.X) * invW - 1.0f;
-                v.position[1] = 1.0f - (position[1] - viewport.Y) * invH;
-                v.position[2] = zRange != 0.0f ? (position[2] - viewport.MinZ) / zRange : position[2];
-                v.position[3] = 1.0f;
-            }
-            else
-            {
-                const float x = position[0], y = position[1], z = position[2];
-                v.position[0] = x * clip._11 + y * clip._21 + z * clip._31 + clip._41;
-                v.position[1] = x * clip._12 + y * clip._22 + z * clip._32 + clip._42;
-                v.position[2] = x * clip._13 + y * clip._23 + z * clip._33 + clip._43;
-                v.position[3] = x * clip._14 + y * clip._24 + z * clip._34 + clip._44;
-                if (fog)
+                const BYTE *vertex = data + static_cast<size_t>(index) * 28;
+                float in[3], uv[2];
+                D3DCOLOR color;
+                memcpy(in, vertex, sizeof(in));
+                memcpy(&color, vertex + 16, sizeof(color));
+                memcpy(uv, vertex + 20, sizeof(uv));
+                if (index == 0) firstColor = color;
+                else if (color != firstColor)
                 {
-                    const float viewZ = x * worldView._13 + y * worldView._23 + z * worldView._33 + worldView._43;
-                    v.fog[0] = fogRgb[0]; v.fog[1] = fogRgb[1]; v.fog[2] = fogRgb[2];
-                    v.fog[3] = (fogEnd - std::fabs(viewZ)) * fogScale;
+                    uniformColor = false;
+                    if ((color ^ firstColor) >> 24) constantAlpha = false;
                 }
+                Vertex &v = out[index];
+                v.position[0] = (in[0] - vx) * invW - 1.0f;
+                v.position[1] = 1.0f - (in[1] - vy) * invH;
+                v.position[2] = zRange != 0.0f ? (in[2] - minZ) / zRange : in[2];
+                v.position[3] = 1.0f;
+                v.diffuse[0] = lut[(color >> 16) & 255];
+                v.diffuse[1] = lut[(color >> 8) & 255];
+                v.diffuse[2] = lut[color & 255];
+                v.diffuse[3] = lut[color >> 24];
+                v.uv[0] = uv[0];
+                v.uv[1] = uv[1];
             }
-            D3DCOLOR color = hasDiffuse ? *reinterpret_cast<const D3DCOLOR *>(vertex + colorOffset) : 0xffffffffu;
-            color = fold.Apply(color);
-            if (index == 0) firstColor = color;
-            else if (color != firstColor)
+        }
+        else
+        {
+            for (UINT index = 0; index < count; ++index)
             {
-                uniformColor = false;
-                if ((color ^ firstColor) >> 24) constantAlpha = false;
-            }
-            v.diffuse[0] = lut[(color >> 16) & 255];
-            v.diffuse[1] = lut[(color >> 8) & 255];
-            v.diffuse[2] = lut[color & 255];
-            v.diffuse[3] = lut[color >> 24];
-            if (hasTexture)
-            {
-                float uv[2];
-                memcpy(uv, vertex + textureOffset, sizeof(uv));
-                if (!transformed)
+                const BYTE *vertex = data + static_cast<size_t>(index) * stride;
+                float position[3];
+                memcpy(position, vertex, sizeof(position));
+                Vertex &v = out[index];
+                if (transformed)
                 {
-                    v.uv[0] = uv[0] * textureTransform._11 + uv[1] * textureTransform._21 + textureTransform._31;
-                    v.uv[1] = uv[0] * textureTransform._12 + uv[1] * textureTransform._22 + textureTransform._32;
+                    // Screen pixels relative to the viewport; the GXM viewport is
+                    // the D3D one, so this inverts its mapping exactly.
+                    v.position[0] = (position[0] - viewport.X) * invW - 1.0f;
+                    v.position[1] = 1.0f - (position[1] - viewport.Y) * invH;
+                    v.position[2] = zRange != 0.0f ? (position[2] - viewport.MinZ) / zRange : position[2];
+                    v.position[3] = 1.0f;
                 }
                 else
                 {
-                    v.uv[0] = uv[0]; v.uv[1] = uv[1];
+                    const float x = position[0], y = position[1], z = position[2];
+                    v.position[0] = x * clip._11 + y * clip._21 + z * clip._31 + clip._41;
+                    v.position[1] = x * clip._12 + y * clip._22 + z * clip._32 + clip._42;
+                    v.position[2] = x * clip._13 + y * clip._23 + z * clip._33 + clip._43;
+                    v.position[3] = x * clip._14 + y * clip._24 + z * clip._34 + clip._44;
+                    if (fog)
+                    {
+                        const float viewZ = x * worldView._13 + y * worldView._23 + z * worldView._33 + worldView._43;
+                        v.fog[0] = fogRgb[0]; v.fog[1] = fogRgb[1]; v.fog[2] = fogRgb[2];
+                        v.fog[3] = (fogEnd - std::fabs(viewZ)) * fogScale;
+                    }
                 }
+                D3DCOLOR color = hasDiffuse ? *reinterpret_cast<const D3DCOLOR *>(vertex + colorOffset) : 0xffffffffu;
+                color = fold.Apply(color);
+                if (index == 0) firstColor = color;
+                else if (color != firstColor)
+                {
+                    uniformColor = false;
+                    if ((color ^ firstColor) >> 24) constantAlpha = false;
+                }
+                v.diffuse[0] = lut[(color >> 16) & 255];
+                v.diffuse[1] = lut[(color >> 8) & 255];
+                v.diffuse[2] = lut[color & 255];
+                v.diffuse[3] = lut[color >> 24];
+                if (hasTexture)
+                {
+                    float uv[2];
+                    memcpy(uv, vertex + textureOffset, sizeof(uv));
+                    if (!transformed)
+                    {
+                        v.uv[0] = uv[0] * textureTransform._11 + uv[1] * textureTransform._21 + textureTransform._31;
+                        v.uv[1] = uv[0] * textureTransform._12 + uv[1] * textureTransform._22 + textureTransform._32;
+                    }
+                    else
+                    {
+                        v.uv[0] = uv[0]; v.uv[1] = uv[1];
+                    }
+                }
+                else
+                    v.uv[0] = v.uv[1] = 0.0f;
+                // specular is read by no packaged program; fog only by Th08Fog.
             }
-            else
-                v.uv[0] = v.uv[1] = 0.0f;
-            // specular is read by no packaged program; fog only by Th08Fog.
         }
-        counters.convertUs += sceKernelGetProcessTimeWide() - convertStart;
+        {
+            const unsigned long long convertUs = sceKernelGetProcessTimeWide() - convertStart;
+            counters.convertUs += convertUs;
+            counters.convertUsByPath[spriteCase ? 1 : 0] += convertUs;
+            counters.verticesByPath[spriteCase ? 1 : 0] += count;
+        }
 
         if (gpu != nullptr)
         {
@@ -941,12 +989,12 @@ class LinuxDevice : public IDirect3DDevice8
             ++counters.diffuse;
         }
         ++counters.draws;
-        counters.vertices += count;
+        counters.vertices += outCount;
         backbuffer->shadowValid = false;
         g_th08VitaDraws = counters.draws;
         VITA_PHASE("draw");
         const unsigned long long submitStart = sceKernelGetProcessTimeWide();
-        const bool drawn = gGxm->drawStaged(out, count, gpu, state);
+        const bool drawn = gGxm->drawStaged(out, outCount, gpu, state);
         counters.submitUs += sceKernelGetProcessTimeWide() - submitStart;
         VITA_PHASE("game");
         return drawn ? S_OK : E_FAIL;

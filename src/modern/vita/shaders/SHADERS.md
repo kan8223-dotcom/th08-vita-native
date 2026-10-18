@@ -15,7 +15,8 @@ compile shaders.
 [open-shacccg](https://github.com/frangarcj/open-shacccg) is MIT. The three
 `th08_*_a4_f` programs were compiled from the sources here with Sony's
 `libshacccg` (from the PS Vita PSM Runtime), profile `sce_fp_psp2`, `-O2`;
-the compiler is not part of this repository or the VPK.
+the compiler is not part of this repository or the VPK. open-shacccg does not
+yet produce equivalents of these three programs that were verified on the device.
 
 The TH08 programs discard a fragment when its 8-bit alpha, rounded, is below
 4 (the game's alpha reference). Full hashes: `sha256sum src/modern/vita/shaders/*`.

@@ -2,6 +2,7 @@
 #if defined(__vita__)
 #include <psp2/ctrl.h>
 #include <psp2/kernel/threadmgr.h>
+#include <psp2/kernel/cpu.h>
 // newlib on the Vita has no CP932 iconv either: use the PSP product's table.
 #include "cp932_compact.generated.hpp"
 // Progress marker for the text path.
@@ -2632,6 +2633,22 @@ void AudioCallback(void *, Uint8 *stream, int length)
 {
 #if defined(TH08_VITA_NATIVE)
     ++g_th08AudioCallbacks;
+    {
+        // SDL's audio thread runs at TIME_CRITICAL priority with no core
+        // affinity, so it can preempt the game thread on its core (the MIDI
+        // synth renders 96 voices here).  Keep it on user core 2, as the
+        // TH06/TH07 Vita ports do (touhou-modern-vita CoreRuntime.cpp,
+        // th07 SoundPlayer.cpp); the game thread is on core 1
+        // (vita_native_main.cpp).  Audio output only: no simulation state.
+        static bool pinned;
+        if (!pinned)
+        {
+            pinned = true;
+            const SceUID self = sceKernelGetThreadId();
+            const int pin = sceKernelChangeThreadCpuAffinityMask(self, SCE_KERNEL_CPU_MASK_USER_2);
+            (void)pin;
+        }
+    }
 #endif
     memset(stream, 0, length);
 #if defined(TH08_VITA_NATIVE)

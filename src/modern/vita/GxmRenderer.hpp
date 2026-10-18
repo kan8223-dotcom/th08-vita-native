@@ -108,6 +108,7 @@ public:
     uint32_t targetWidth() const;
     uint32_t targetHeight() const;
 private:
+    bool drawIndexedInternal(const Vertex *staged, const void *indices, uint32_t indexCount, vita2d_texture *, const DrawState &);
     struct Impl;
     Impl *impl;
 };
