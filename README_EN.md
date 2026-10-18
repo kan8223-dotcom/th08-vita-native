@@ -39,7 +39,7 @@ D-pad / left stick: move. Cross: shot / OK. Circle: bomb / cancel. Square / L / 
 
 ## Performance
 
-PS Vita at CPU 333 MHz / GPU 222 MHz (set by the game), Normal: average fps per stage (60 at most). Stages 1-6A in one run, Extra on its own, MIDI music (2026-10-18).
+PS Vita at CPU 333 MHz / GPU 222 MHz (set by the game), Normal: average fps per stage (60 at most). Stages 1-6A in one run, Extra on its own, MIDI music (2026-10-18 to 19).
 
 | Stage | Average fps |
 |---|---|
@@ -49,7 +49,7 @@ PS Vita at CPU 333 MHz / GPU 222 MHz (set by the game), Normal: average fps per 
 | 4B | 59.6 |
 | 5 | 59.1 |
 | 6A | 59.3 |
-| Extra | 58.7 |
+| Extra | 58.9 |
 
 ## Build
 

@@ -28,6 +28,13 @@ struct PspBgSpritesSub
 #include "fileio.hpp"
 #include "modern/linux/d3d8_internal.hpp"
 #endif
+#if defined(TH08_VITA_NATIVE) && !defined(TH08_PSP_DIALOGUE_LIVE_BACKGROUND_ENABLED)
+// Vita: the dialogue background shows the live stage like the PSP build
+// (dialogue_live_background.hpp).  The original skips the stage draw during a
+// conversation and relies on the previous frame staying in the D3D
+// backbuffer, which the GXM target does not keep, so it showed black.
+#define TH08_PSP_DIALOGUE_LIVE_BACKGROUND_ENABLED 1
+#endif
 #if !defined(TH08_PSP_DIALOGUE_LIVE_BACKGROUND_ENABLED)
 #define TH08_PSP_DIALOGUE_LIVE_BACKGROUND_ENABLED 0
 #endif

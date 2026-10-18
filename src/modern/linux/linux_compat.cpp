@@ -3,6 +3,7 @@
 #include <psp2/ctrl.h>
 #include <psp2/kernel/threadmgr.h>
 #include <psp2/kernel/cpu.h>
+#include "modern/vita/text_fast.hpp"
 // newlib on the Vita has no CP932 iconv either: use the PSP product's table.
 #include "cp932_compact.generated.hpp"
 // Progress marker for the text path.
@@ -1231,46 +1232,9 @@ void PutGdiTextPixel(GdiBitmap *bitmap, int x, int y, COLORREF color, BYTE cover
 void CompositeGdiTextMask(GdiBitmap *bitmap, int x, int y, COLORREF color, const SDL_Surface *mask)
 {
     if (bitmap == NULL || (bitmap->bits != 16 && bitmap->bits != 32)) return;
-    const int column0 = x < 0 ? -x : 0, row0 = y < 0 ? -y : 0;
-    const int column1 = mask->w < bitmap->width - x ? mask->w : bitmap->width - x;
-    const int row1 = mask->h < bitmap->height - y ? mask->h : bitmap->height - y;
-    const int red = color & 0xff, green = (color >> 8) & 0xff, blue = (color >> 16) & 0xff;
-    for (int row = row0; row < row1; ++row)
-    {
-        const BYTE *source = static_cast<const BYTE *>(mask->pixels) + row * mask->pitch + 3;
-        BYTE *line = &bitmap->pixels[(y + row) * bitmap->pitch];
-        if (bitmap->bits == 16)
-        {
-            for (int column = column0; column < column1; ++column)
-            {
-                const int coverage = source[column * 4];
-                if (coverage == 0) continue;
-                const int inverse = 255 - coverage;
-                BYTE *pixel = line + (x + column) * 2;
-                uint16_t packed;
-                memcpy(&packed, pixel, sizeof(packed));
-                const int oldRed = TH08_DIV255(TH08_EXPAND5((packed >> 10) & 0x1f) * inverse + red * coverage);
-                const int oldGreen = TH08_DIV255(TH08_EXPAND5((packed >> 5) & 0x1f) * inverse + green * coverage);
-                const int oldBlue = TH08_DIV255(TH08_EXPAND5(packed & 0x1f) * inverse + blue * coverage);
-                packed = static_cast<uint16_t>(((oldRed >> 3) << 10) | ((oldGreen >> 3) << 5) | (oldBlue >> 3));
-                memcpy(pixel, &packed, sizeof(packed));
-            }
-        }
-        else
-        {
-            for (int column = column0; column < column1; ++column)
-            {
-                const int coverage = source[column * 4];
-                if (coverage == 0) continue;
-                const int inverse = 255 - coverage;
-                BYTE *pixel = line + (x + column) * 4;
-                pixel[0] = static_cast<BYTE>(TH08_DIV255(pixel[0] * inverse + blue * coverage));
-                pixel[1] = static_cast<BYTE>(TH08_DIV255(pixel[1] * inverse + green * coverage));
-                pixel[2] = static_cast<BYTE>(TH08_DIV255(pixel[2] * inverse + red * coverage));
-                pixel[3] = 0;
-            }
-        }
-    }
+    const th08text::Bitmap target = {bitmap->pixels.data(), bitmap->width, bitmap->height, bitmap->pitch, bitmap->bits};
+    const th08text::Mask glyph = {static_cast<const uint8_t *>(mask->pixels), mask->w, mask->h, mask->pitch};
+    th08text::CompositeOne(target, x, y, color, glyph);
 }
 #endif
 
@@ -2114,7 +2078,29 @@ HBITMAP CreateDIBSection(HDC, const void *infoRaw, UINT, VOID **pixels, HANDLE, 
     const BITMAPINFO *info = static_cast<const BITMAPINFO *>(infoRaw); GdiBitmap *bitmap = new GdiBitmap(info->bmiHeader.biWidth, info->bmiHeader.biHeight, info->bmiHeader.biBitCount);
     *pixels = bitmap->pixels.empty() ? NULL : &bitmap->pixels[0]; return bitmap;
 }
+#if defined(__vita__)
+static BOOL TextOutImpl(HDC dcRaw, int x, int y, LPCSTR text, int length, int passes, const int *passX,
+                        const int *passY, const COLORREF *passColor);
 BOOL TextOutA(HDC dcRaw, int x, int y, LPCSTR text, int length)
+{
+    return TextOutImpl(dcRaw, x, y, text, length, 0, NULL, NULL, NULL);
+}
+// TextHelper's outline + body: `passes` TextOutA calls of one string at the
+// given positions and colours (one mask lookup, then the passes in order,
+// exactly as the separate calls).  Leaves the DC colour as the last pass's,
+// as the separate SetTextColor/TextOutA calls do.
+extern "C" BOOL th08_vita_text_out_passes(HDC dcRaw, int passes, const int *passX, const int *passY,
+                                          const COLORREF *passColor, LPCSTR text, int length)
+{
+    if (dcRaw == NULL || passes <= 0) return FALSE;
+    static_cast<GdiDc *>(dcRaw)->color = passColor[passes - 1];
+    return TextOutImpl(dcRaw, passX[0], passY[0], text, length, passes, passX, passY, passColor);
+}
+static BOOL TextOutImpl(HDC dcRaw, int x, int y, LPCSTR text, int length, int passes, const int *passX,
+                        const int *passY, const COLORREF *passColor)
+#else
+BOOL TextOutA(HDC dcRaw, int x, int y, LPCSTR text, int length)
+#endif
 {
     if (dcRaw == NULL || text == NULL || length <= 0) return FALSE;
     GdiDc *dc = static_cast<GdiDc *>(dcRaw);
@@ -2182,8 +2168,21 @@ BOOL TextOutA(HDC dcRaw, int x, int y, LPCSTR text, int length)
 #endif
         VITA_TEXT_PHASE("idle");
         if (rendered == NULL) return FALSE;
+#if defined(__vita__)
+        // The composite reads only byte 3 of each 4-byte pixel (alpha), which
+        // is alpha in SDL_ttf's ARGB8888 output as in RGBA32: use the rendered
+        // surface as it is instead of converting a copy.
+        if (rendered->format->format == SDL_PIXELFORMAT_ARGB8888 && rendered->format->BytesPerPixel == 4)
+            glyph = rendered;
+        else
+        {
+            glyph = SDL_ConvertSurfaceFormat(rendered, SDL_PIXELFORMAT_RGBA32, 0);
+            SDL_FreeSurface(rendered);
+        }
+#else
         glyph = SDL_ConvertSurfaceFormat(rendered, SDL_PIXELFORMAT_RGBA32, 0);
         SDL_FreeSurface(rendered);
+#endif
         if (glyph == NULL) return FALSE;
 #if defined(__vita__)
         if (vitaReusable)
@@ -2214,7 +2213,15 @@ BOOL TextOutA(HDC dcRaw, int x, int y, LPCSTR text, int length)
 #if defined(__vita__)
     // PutGdiTextPixel per pixel cost about 7 ms per cut-in frame on the
     // Vita; the same blend with the clip hoisted out of the loop.
-    CompositeGdiTextMask(dc->bitmap, x, y, dc->color, glyph);
+    if (passes > 0)
+    {
+        // One pass per position, in order (device round 6: the fused
+        // single-pass composite was slower on the A9 than separate passes,
+        // which skip zero-coverage mask pixels in a tight loop).
+        for (int k = 0; k < passes; ++k) CompositeGdiTextMask(dc->bitmap, passX[k], passY[k], passColor[k], glyph);
+    }
+    else
+        CompositeGdiTextMask(dc->bitmap, x, y, dc->color, glyph);
 #else
     for (int row = 0; row < glyph->h; ++row)
     {

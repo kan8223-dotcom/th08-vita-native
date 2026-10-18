@@ -14,6 +14,10 @@
 #include "render_resource_arena.hpp"
 #include "dialogue_text_cache.hpp"
 #endif
+#if defined(__vita__)
+#include "modern/vita/text_fast.hpp"
+extern "C" BOOL th08_vita_text_out_passes(HDC, int, const int *, const int *, const COLORREF *, LPCSTR, int);
+#endif
 
 namespace th08
 {
@@ -220,76 +224,11 @@ bool TextHelper::InvertAlpha(i32 unusedX, i32 y, i32 spriteWidth, i32 fontHeight
     case D3DFMT_A1R5G5B5:
 #if defined(__vita__)
     {
-        // Cortex-A9 has no integer divide: each `/` below was a __divsi3 call
-        // per channel per pixel (20-30 ms per cut-in/dialogue line).  Same
-        // values: for non-negative ints (a / R) / k == a / (k * R), computed
-        // as a reciprocal multiply with one correction step (exhaustively
-        // checked against the original expressions, 1.09e9 cases).
-        const u32 divisorRed = 3u * (u32)regionByteCount, divisorBlue = 2u * (u32)regionByteCount,
-                  divisorGentle = 4u * (u32)regionByteCount;
-        const u32 inverseRed = (u32)(0xFFFFFFFFull / divisorRed), inverseBlue = (u32)(0xFFFFFFFFull / divisorBlue),
-                  inverseGentle = (u32)(0xFFFFFFFFull / divisorGentle);
-        struct Exact
-        {
-            static inline i32 Div(u32 n, u32 d, u32 inv)
-            {
-                u32 q = (u32)(((unsigned long long)n * inv) >> 32);
-                if ((unsigned long long)(q + 1) * d <= n) ++q;
-                return (i32)q;
-            }
-        };
-        u16 *word = (u16 *)bufferRegion;
-        for (bufferCursor = (A1R5G5B5 *)bufferRegion, byteOffset = 0; byteOffset < regionByteCount;
-             byteOffset += 2, bufferCursor += 1, word += 1)
-        {
-            // Whole-word fast paths (alpha is bit 15): alpha toggled to 0
-            // clears the colour, and a zero colour stays zero (0 - 0 * k / d).
-            // Most of a freshly cleared raster takes one of these exits.
-            const u16 toggled = (u16)(*word ^ 0x8000u);
-            if ((toggled & 0x8000u) == 0 || (toggled & 0x7fffu) == 0)
-            {
-                *word = (toggled & 0x8000u) ? toggled : 0;
-                continue;
-            }
-            *word = toggled;
-            {
-                const u32 offset = (u32)byteOffset;
-                if (!useGentleColorFalloff)
-                {
-                    if (bufferCursor->red >= bufferCursor->blue)
-                    {
-                        adjustedChannel = bufferCursor->red - Exact::Div(bufferCursor->red * offset * 2, divisorRed, inverseRed);
-                        bufferCursor->red = adjustedChannel >= 0x20 ? 0x1f : adjustedChannel;
-                        adjustedChannel = bufferCursor->green - Exact::Div(bufferCursor->green * offset * 2, divisorRed, inverseRed);
-                        bufferCursor->green = adjustedChannel >= 0x20 ? 0x1f : adjustedChannel;
-                    }
-                    else
-                    {
-                        adjustedChannel = bufferCursor->blue - Exact::Div(bufferCursor->blue * offset, divisorBlue, inverseBlue);
-                        bufferCursor->blue = adjustedChannel >= 0x20 ? 0x1f : adjustedChannel;
-                        adjustedChannel = bufferCursor->green - Exact::Div(bufferCursor->green * offset, divisorBlue, inverseBlue);
-                        bufferCursor->green = adjustedChannel >= 0x20 ? 0x1f : adjustedChannel;
-                    }
-                }
-                else
-                {
-                    if (bufferCursor->red >= bufferCursor->blue)
-                    {
-                        adjustedChannel = bufferCursor->red - Exact::Div(bufferCursor->red * offset, divisorGentle, inverseGentle);
-                        bufferCursor->red = adjustedChannel >= 0x20 ? 0x1f : adjustedChannel;
-                        adjustedChannel = bufferCursor->green - Exact::Div(bufferCursor->green * offset, divisorGentle, inverseGentle);
-                        bufferCursor->green = adjustedChannel >= 0x20 ? 0x1f : adjustedChannel;
-                    }
-                    else
-                    {
-                        adjustedChannel = bufferCursor->blue - Exact::Div(bufferCursor->blue * offset, divisorGentle, inverseGentle);
-                        bufferCursor->blue = adjustedChannel >= 0x20 ? 0x1f : adjustedChannel;
-                        adjustedChannel = bufferCursor->green - Exact::Div(bufferCursor->green * offset, divisorGentle, inverseGentle);
-                        bufferCursor->green = adjustedChannel >= 0x20 ? 0x1f : adjustedChannel;
-                    }
-                }
-            }
-        }
+        // Cortex-A9 has no integer divide: the divisions as exact reciprocal
+        // multiplies, and blocks of eight colour-free pixels at once
+        // (src/modern/vita/text_fast.hpp; tools/text_fast_test.cpp checks it
+        // against the loop below, bit for bit).
+        th08text::InvertAlpha1555(bufferRegion, regionByteCount, useGentleColorFalloff != 0);
         break;
     }
 #endif
@@ -566,6 +505,18 @@ void TextHelper::RenderTextToTextureBold(i32 xPos, i32 yPos, i32 spriteWidth, i3
     VITA_TEXT_MARK("invert1");
     SetBkMode(hdc, TRANSPARENT);
 
+#if defined(__vita__)
+    {
+        // The four outline passes and the body in one call (same pixels:
+        // linux_compat.cpp th08_vita_text_out_passes).
+        const int length = static_cast<int>(strlen(string));
+        const bool square = outlineType != 0xffffffff;
+        const int passX[5] = {xPos * 2 + (square ? 4 : 3), xPos * 2 + (square ? 0 : 1), xPos * 2 + 2, xPos * 2 + 2, xPos * 2 + 2};
+        const int passY[5] = {2, 2, square ? 0 : 1, square ? 4 : 3, 2};
+        const COLORREF passColor[5] = {0, 0, 0, 0, textColor};
+        th08_vita_text_out_passes(hdc, 5, passX, passY, passColor, string, length);
+    }
+#else
     // Render outline.
     if (outlineType != 0xffffffff)
     {
@@ -586,6 +537,7 @@ void TextHelper::RenderTextToTextureBold(i32 xPos, i32 yPos, i32 spriteWidth, i3
     // Render main text.
     SetTextColor(hdc, textColor);
     TextOutA(hdc, xPos * 2 + 2, 2, string, strlen(string));
+#endif
     VITA_TEXT_MARK("textout");
 
     SelectObject(hdc, h);
@@ -647,6 +599,7 @@ void TextHelper::RenderTextToTexture(i32 xPos, i32 yPos, i32 spriteWidth, i32 sp
                                      i32 fontWidth, COLORREF textColor, COLORREF outlineType, const char *string,
                                      IDirect3DTexture8 *outTexture)
 {
+    VITA_TEXT_BEGIN();
     HGDIOBJ h;
     LPDIRECT3DSURFACE8 destSurface;
     RECT destRect;
@@ -663,6 +616,7 @@ void TextHelper::RenderTextToTexture(i32 xPos, i32 yPos, i32 spriteWidth, i32 sp
 
     font = CreateFontA(fontHeight * 2, 0, 0, 0, FW_NORMAL, false, false, false, SHIFTJIS_CHARSET, OUT_DEFAULT_PRECIS,
                        CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, FF_ROMAN | FIXED_PITCH, TH_FONT_NAME);
+    VITA_TEXT_MARK("font");
 #if defined(PSP)
     TextHelper &textHelper = g_PspTextWorkBuffer;
     if (font == NULL || !textHelper.IsAllocated())
@@ -689,6 +643,7 @@ void TextHelper::RenderTextToTexture(i32 xPos, i32 yPos, i32 spriteWidth, i32 sp
 #else
     g_TextBufferSurface->GetDesc(&textSurfaceDesc);
     textHelper.AllocateBufferWithFallback(textSurfaceDesc.Width, textSurfaceDesc.Height, textSurfaceDesc.Format);
+    VITA_TEXT_MARK("alloc");
 #endif
     hdc = textHelper.GetHDC();
     h = SelectObject(hdc, font);
@@ -697,8 +652,21 @@ void TextHelper::RenderTextToTexture(i32 xPos, i32 yPos, i32 spriteWidth, i32 sp
 #else
     textHelper.InvertAlpha(0, 0, textSurfaceDesc.Width, fontHeight * 2 + 6, FALSE);
 #endif
+    VITA_TEXT_MARK("invert1");
     SetBkMode(hdc, TRANSPARENT);
 
+#if defined(__vita__)
+    {
+        // The four outline passes and the body in one call (same pixels:
+        // linux_compat.cpp th08_vita_text_out_passes).
+        const int length = static_cast<int>(strlen(string));
+        const bool square = outlineType != 0xffffffff;
+        const int passX[5] = {xPos * 2 + (square ? 4 : 3), xPos * 2 + (square ? 0 : 1), xPos * 2 + 2, xPos * 2 + 2, xPos * 2 + 2};
+        const int passY[5] = {2, 2, square ? 0 : 1, square ? 4 : 3, 2};
+        const COLORREF passColor[5] = {0, 0, 0, 0, textColor};
+        th08_vita_text_out_passes(hdc, 5, passX, passY, passColor, string, length);
+    }
+#else
     // Render outline.
     if (outlineType != 0xffffffff)
     {
@@ -719,6 +687,8 @@ void TextHelper::RenderTextToTexture(i32 xPos, i32 yPos, i32 spriteWidth, i32 sp
     // Render main text.
     SetTextColor(hdc, textColor);
     TextOutA(hdc, xPos * 2 + 2, 2, string, strlen(string));
+#endif
+    VITA_TEXT_MARK("textout");
 
     SelectObject(hdc, h);
 #if defined(PSP)
@@ -727,8 +697,10 @@ void TextHelper::RenderTextToTexture(i32 xPos, i32 yPos, i32 spriteWidth, i32 sp
 #else
     textHelper.InvertAlpha(0, 0, textSurfaceDesc.Width, fontHeight * 2 + 6, outlineType == 0xffffffff);
 #endif
+    VITA_TEXT_MARK("invert2");
 #if !defined(PSP)
     textHelper.CopyTextToSurface(g_TextBufferSurface);
+    VITA_TEXT_MARK("copy");
 #endif
     SelectObject(hdc, h);
     DeleteObject(font);
@@ -765,6 +737,7 @@ void TextHelper::RenderTextToTexture(i32 xPos, i32 yPos, i32 spriteWidth, i32 sp
         textHelper.GetImageWidthInBytes(), textHelper.GetFormat(), &srcRect, 0);
 #else
     D3DXLoadSurfaceFromSurface(destSurface, NULL, &destRect, g_TextBufferSurface, NULL, &srcRect, 4, 0);
+    VITA_TEXT_MARK("d3dx");
 #endif
     SAFE_RELEASE(destSurface);
     return;

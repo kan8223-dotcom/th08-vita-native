@@ -16,7 +16,7 @@ include("${VITASDK}/share/vita.cmake" REQUIRED)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 set(TH08_VITA_TITLEID "TH08UP000" CACHE STRING "Vita title ID")
-set(TH08_VITA_VERSION "1.0.0")
+set(TH08_VITA_VERSION "1.0.1")
 set(ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
 set(TDLS "${ROOT}/third_party/touhou_dls_common")
 set(GEN "${CMAKE_BINARY_DIR}/generated")
@@ -114,7 +114,7 @@ foreach(f ${TH08_LICENSE_FILES})
   list(APPEND TH08_LICENSE_ARGS ${f} ${f})
 endforeach()
 vita_create_vpk(th08-vita-native.vpk ${TH08_VITA_TITLEID} eboot.bin
-  VERSION "01.00" NAME "Touhou 8 Native Vita"
+  VERSION "01.01" NAME "Touhou 8 Native Vita"
   FILE assets/icon0.png sce_sys/icon0.png
   assets/NotoSansJP-Regular.ttf NotoSansJP-Regular.ttf
   README.md README.md README_EN.md README_EN.md LICENSE LICENSE CREDITS.md CREDITS.md THIRD_PARTY.md THIRD_PARTY.md
